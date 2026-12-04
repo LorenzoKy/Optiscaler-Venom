@@ -33,10 +33,6 @@
 
 > [!IMPORTANT]
 > **A passion project.** Venom is something I build in my free time because I enjoy it, and it's open to everyone. That also means **no guarantees**: fixes and support come when and if I can, and when and if I want to, not on request.
->
-> **Want to help?** Ideas and contributions are welcome: open an issue or a pull request. I'll take in the ones I like and that fit the project. Indie devs, including those who work with AI, with good ideas can also reach me in the [Opti Venom thread](https://discord.com/channels/995299945492008990/1563930670018076843) on Discord.
->
-> **Vibe coded.** Venom is a vibe coded project. And tokens are expensive: keep that in mind before asking for "just one more feature" 🙂
 
 ## 🎬 Overview
 
