@@ -4,20 +4,20 @@
 # commit below; manual releases: tag a fresh commit) and .github/scripts/check-release-order.sh must pass. A nightly
 # is tagged after the latest release (opti-venom-v0.3-nightly-20261102), so it sorts above a release of its day and
 # below the next one: it comes out also on a day a release is already out.
-# Every 10 minutes: takes the latest official OptiScaler nightly, applies the Opti-Venom
+# Every hour from 11:00 to 23:00 Europe/Rome: takes the latest official OptiScaler nightly, applies the Opti-Venom
 # patches (branch opti-venom of LorenzoKy/OptiScaler) on the same upstream commit,
 # builds it and publishes a pre-release. On a conflict it skips the build and opens an issue.
 # Upstream is followed only through its nightlies: a Venom nightly is always built on the exact master commit the
 # official nightly built, never on newer master commits.
 # The only rule: no build when the latest Venom nightly is the same one, built from this upstream nightly (tag and
 # commit) and these patches (marker in its notes). Any change, a new upstream nightly, one republished on another
-# commit or new Venom patches, gives a Venom nightly at the next check, whatever the day or the hour.
+# commit or new Venom patches, gives a Venom nightly at the next hourly check from 11:00 Europe/Rome.
 # Conflicts where a side only added lines are solved automatically (.github/scripts/auto-resolve.py).
 # The others: solve them once on the repo with git rerere on and add the resolution to .github/rerere
 # (Tools\dev\export-rerere-cache.ps1), don't rebase opti-venom between releases: the nightlies replay the
 # resolution. Every run also tries the patches on upstream master's tip ("Look ahead"), so a conflict that
 # the next upstream nightly will bring opens an issue hours before it, while there's time to record its resolution.
-# GitHub can start scheduled runs late or skip some when busy: the next 10 minute check catches up.
+# GitHub can start scheduled runs late or skip some when busy: the next hourly check catches up.
 # Two-way sync: a nightly is published only if the patch branch has the latest release (.github/venom-patch).
 # Every new upstream nightly gets a Venom nightly, also when a Venom release came out that day. A second build
 # with the same date (republished upstream nightly, new patches) replaces that date's nightly.
@@ -25,8 +25,9 @@ name: Nightly
 
 on:
   schedule:
-    # Every 10 minutes, off the full hour where GitHub's queue is longest
-    - cron: "3,13,23,33,43,53 * * * *"
+    # Every hour starting at 11:00 Europe/Rome (09:00-22:00 UTC covers 11:00-23:00 in both CET and CEST;
+    # the Europe/Rome hour guard below skips hours before 11:00 local time)
+    - cron: "0 9-22 * * *"
   workflow_dispatch:
     inputs:
       nightly_tag:
@@ -54,7 +55,7 @@ env:
   GH_TOKEN: ${{ github.token }}
 
 jobs:
-  # Cheap Linux check every 10 minutes, the Windows build only when the nightly isn't the same as the last one
+  # Cheap Linux check every hour from 11:00 Europe/Rome, the Windows build only when the nightly isn't the same as the last one
   check:
     runs-on: ubuntu-latest
     outputs:
@@ -76,6 +77,13 @@ jobs:
     - name: Find upstream nightly
       id: find
       run: |
+        if [ "${{ github.event_name }}" = "schedule" ]; then
+          rome_hour=$(TZ=Europe/Rome date +%H)
+          if [ "$((10#$rome_hour))" -lt 11 ]; then
+            echo "Before 11:00 Europe/Rome (currently $(TZ=Europe/Rome date +%H:%M)), skipping scheduled check"
+            echo "build=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+        fi
         tag="${{ inputs.nightly_tag }}"
         [ -z "$tag" ] && tag=$(gh release list -R "$NIGHTLY_REPO" -L 1 --json tagName --jq '.[0].tagName')
         [ -z "$tag" ] && { echo "::error::No upstream nightly found"; exit 1; }
@@ -116,7 +124,7 @@ jobs:
           echo "$last_nightly is already this nightly ($tag, ${sha:0:8}, patches ${patch:0:8}), nothing to do"
           echo "build=false" >> "$GITHUB_OUTPUT"; exit 0
         fi
-        # A conflict already reported for this nightly isn't tried again every 10 minutes: it is when the
+        # A conflict already reported for this nightly isn't tried again every hour: it is when the
         # resolutions in .github/rerere, the patches or the upstream nightly change
         rerere=$(gh api "repos/$GITHUB_REPOSITORY/contents/.github?ref=$GITHUB_SHA" \
           --jq '[.[] | select(.name == "rerere")][0].sha // "none"')
@@ -151,6 +159,13 @@ jobs:
 
     - name: Look ahead
       run: |
+        if [ "${{ github.event_name }}" = "schedule" ]; then
+          rome_hour=$(TZ=Europe/Rome date +%H)
+          if [ "$((10#$rome_hour))" -lt 11 ]; then
+            echo "Before 11:00 Europe/Rome (currently $(TZ=Europe/Rome date +%H:%M)), skipping look-ahead"
+            exit 0
+          fi
+        fi
         git config --global user.name "LorenzoKy"
         git config --global user.email "136495843+LorenzoKy@users.noreply.github.com"
         git clone -q --filter=blob:none "https://github.com/$UPSTREAM.git" src
@@ -247,9 +262,16 @@ jobs:
             exit 1
           fi
         fi
-        # Only our commits: those of the patch branch that upstream master doesn't have
+        # Only our active commits: those of the patch branch that upstream master doesn't have,
+        # excluding reverted pairs and legacy removal notes (Extra dlls, BaBa Neural Sharpen, etc.)
         base=$(git merge-base venom-patch origin/master)
-        git log --reverse --format="- [\`%h\`](https://github.com/$PATCH_REPO/commit/%H) %s" "$base..venom-patch" > ../patches.txt
+        python=
+        for c in python3 python py; do
+          "$c" -c "" >/dev/null 2>&1 && { python=$c; break; }
+        done
+        [ -n "$python" ] || { echo "::error::No Python interpreter found"; exit 1; }
+        git log --reverse --format="%H%x1f%h%x1f%s" "$base..venom-patch" \
+          | "$python" ../venom/.github/scripts/format-venom-changes.py "$PATCH_REPO" > ../patches.txt
         # Always the nightly's own commit, also when the patches sit on a newer master
         {
           echo "upstream_sha=$SHA"

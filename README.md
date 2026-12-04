@@ -24,7 +24,7 @@
 **OptiScaler Venom** (by LorenzoKy) is a community build of [OptiScaler](https://github.com/optiscaler/OptiScaler) that follows the latest upstream development and adds features that regular OptiScaler doesn't have (some of them may get there later, as the OSD rework did): more FPS overlay (OSD) rows and graphs, frame generation timing and more.
 <div align="center">
 
-**🧭 Jump to:** [🎬 Overview](#-overview) · [📦 Install](#-installation) · [🧪 How to use the Venom features](#-how-to-use-the-venom-features) · [📂 More FSR versions](#-more-fsr-versions-upstreams-custom-upscalers) · [📊 OSD](#-fps-overlay-osd) · [📏 Metrics explained](#-how-every-metric-works) · [✨ What's different](#-whats-different) · [🛟 Who to ask](#-who-to-ask) · [🌙 Nightly](#-nightly-builds-always-up-to-date-not-tested) · [💬 Discord](#-discord) · [📜 Changelog](CHANGELOG-Opti-Venom.md)
+**🧭 Jump to:** [🎬 Overview](#-overview) · [📦 Install](#-installation) · [🧪 How to use the Venom features](#-how-to-use-the-venom-features) · [📊 OSD](#-fps-overlay-osd) · [📏 Metrics explained](#-how-every-metric-works) · [✨ What's different](#-whats-different) · [🛟 Who to ask](#-who-to-ask) · [🌙 Nightly](#-nightly-builds-always-up-to-date-not-tested) · [💬 Discord](#-discord) · [📜 Changelog](CHANGELOG-Opti-Venom.md)
 
 </div>
 
@@ -55,25 +55,6 @@ https://github.com/user-attachments/assets/191a3007-0457-4b5d-a357-0ee303b0d583
 
 Everything is in the OptiScaler menu (`Insert` by default). With default settings Venom looks and behaves like upstream OptiScaler: nothing changes until you turn it on.
 
-### 📂 More FSR versions: upstream's custom upscalers
-
-> [!NOTE]
-> **Venom's Extra dlls are gone** since the nightly of 2026-10-29: upstream OptiScaler now loads more upscaler dlls by itself (custom upscalers), on DX12 and Vulkan, so Venom uses that. Releases up to v0.2 still have the `Extra dlls` folder. Copies of AMD's driver dll (`amdxcffx64.dll`) aren't loaded from a folder any more.
-
-Use any FSR (or DLSS) upscaler dll you want, for example FSR 4.0.3 next to the 4.1.x the game or the driver gives you, without replacing any file:
-
-1. In the game's folder, inside the **`OptiScaler`** folder next to `OptiScaler.dll` (renamed, e.g. `dxgi.dll`), create a **`custom`** folder with one folder per upscaler. Its name is the name you'll see in the menu.
-2. Put the dll in the subfolder for its kind:
-   ```
-   <game folder>\OptiScaler\custom\FSR 4.0.3\ffx\amd_fidelityfx_upscaler_dx12.dll      (DX12 FFX)
-   <game folder>\OptiScaler\custom\FSR 4.0.3\ffx_vk\amd_fidelityfx_upscaler_vk.dll    (Vulkan FFX)
-   <game folder>\OptiScaler\custom\My DLSS\dlss\nvngx.dll                             (NGX runtime for DLSS)
-   ```
-   The dll can have any name; with more dlls in the folder the standard name is used.
-3. Start the game, open the menu and pick it in the upscaler list: each folder is its own entry.
-
-Moving from `Extra dlls`: `Extra dlls\4.0.3\amd_fidelityfx_upscaler_dx12.dll` becomes `custom\4.0.3\ffx\amd_fidelityfx_upscaler_dx12.dll`.
-
 ### 📊 FPS overlay (OSD)
 
 Menu → **FPS Overlay**:
@@ -82,7 +63,7 @@ Menu → **FPS Overlay**:
 - **OSD Options**, in three columns:
   - **FPS & Upscale**: 1% and 0.1% lows, FPS cost of upscaler and frame generation, session timer, **Upscale Inputs** (`DLSS -> FSR 4.0.3`: on the Upscale Ratio row when that row is on, otherwise on the FPS row like upstream).
   - **Hardware**: model names, CPU & GPU usage, GPU and CPU hotspot, game RAM, commit charge.
-  - **Graphs**: one switch per graph. Each graph shows under its row while that row is on: frame time, upscaler time (on by default, like OptiScaler), FG time and **PC latency** (off by default, the last 18 seconds). They are not rows of their own any more.
+  - **Graphs**: one switch per graph. Each graph shows under its row while that row is on: frame time, upscaler time (on by default, like OptiScaler), FG time and **PC latency** (off by default, the last 18 seconds).
 - **Latency Type**: PC latency (experimental, meant to match FrameView / PresentMon's, usually within a few ms), render latency or both. Needs a game with Reflex, XeLL or AntiLag 2.
 - **Appearance**: presets (*Default*, *Classic*, *Afterburner-Like*, *Strip*, plus Venom's plug and play ones: *Venom* (every Venom metric), *Venom Style* (the same with Venom's own font, colors and graphs), *Venom Strip* (the playing metrics in a compact strip at the top center) and *Hybrid* (every metric in Hybrid Launcher's colors)), font, size, colors, shadow or outline, background, corners, position. A Venom preset sets every OSD setting and switches the overlay to *Custom*.
 - **Base FPS** (OSD Options): with frame generation the FPS row shows output/real (`120.0/60.0`); off shows only the output frame rate.
@@ -92,7 +73,7 @@ Every option is also an `FpsOverlay*` key in `OptiScaler.ini`, each one document
 
 ### ⏱️ Frame generation time
 
-Turn on **Frame Generation Time** (in **Rows → More Rows in Presets**, or in Custom's rows): the GPU time FSR FG, XeFG or DLSSG take per real frame and per generated frame, with **FPS Cost** the FPS they cost. D3D12 only. Since v0.3 XeFG's time is measured closer to its actual work (with recent `libxess_fg` versions), so it should be more accurate.
+Turn on **Frame Generation Time** (in **Rows → More Rows in Presets**, or in Custom's rows): the GPU time FSR FG, XeFG or DLSSG take per real frame and per generated frame, with **FPS Cost** the FPS they cost. D3D12 only. With recent `libxess_fg` versions, XeFG's time is measured close to its actual work for better accuracy.
 
 ### 🌈 HDR
 
@@ -157,7 +138,7 @@ Anything not listed is upstream OptiScaler, unchanged. **Since** is the first Ve
 | Feature | Since | From |
 | --- | --- | --- |
 | Lows (1% / 0.1%), PC and render latency, bottleneck, VRAM / GPU / CPU / RAM, usage %, date, time and session timer, FSR 4 model / DLSS preset, FPS cost | [v0.1][v0.1] | **Venom** |
-| Frame generation GPU time (Extra dlls until v0.2, replaced by upstream's custom upscalers) | [v0.2 beta 1][b1] | **Venom** |
+| Frame generation GPU time | [v0.2 beta 1][b1] | **Venom** |
 | GPU / CPU hotspot, temperatures and GPU usage on Linux | [v0.2 beta 2][b2], [beta 3][b3] | **Venom** |
 | `[XeFG] Vulkan` switch and safer Vulkan presents | [v0.2 beta 4][b4] | **Venom** |
 | OSD Options columns, graph switches, PC latency graph, Upscale Inputs on the Upscale row | [v0.2][v0.2] | **Venom** |
@@ -165,7 +146,6 @@ Anything not listed is upstream OptiScaler, unchanged. **Since** is the first Ve
 | Base FPS switch, Venom presets that set every setting, Venom Strip and Hybrid presets | [v0.4][v0.4] | **Venom** |
 | XeFG in Vulkan games ([PR #1240](https://github.com/optiscaler/OptiScaler/pull/1240), commits marked `Venom-Part: dashdogy`) | [v0.2 beta 4][b4] | **dashdogy** |
 | OSD customization (fonts, colors, presets, settings codes), Custom overlay type, upscale ratio row | upstream `master`, started in Venom ([PR #1238](https://github.com/optiscaler/OptiScaler/pull/1238)) | **Upstream** |
-| Custom upscalers (`OptiScaler\custom` folder), in place of Venom's Extra dlls | nightly 2026-10-29 | **Upstream** |
 | Upscalers, frame generation, spoofing, everything else | the official nightly each release is built on ([changelog](CHANGELOG-Opti-Venom.md)) | **Upstream** |
 
 [v0.1]: https://github.com/LorenzoKy/Optiscaler-Venom/releases/tag/opti-venom-v0.1
@@ -189,7 +169,7 @@ Issues about upstream or third-party code may be closed with a pointer to the ri
 
 | | Stable releases | Nightly builds |
 | --- | --- | --- |
-| What | Checked by me before publishing | The **latest official OptiScaler nightly** + Venom, built automatically: checked every 10 minutes, a new one comes out as soon as upstream's nightly or Venom's patches change |
+| What | Checked by me before publishing | The **latest official OptiScaler nightly** + Venom, built automatically: checked every hour starting at 11:00 (Italy time), a new one comes out as soon as upstream's nightly or Venom's patches change |
 | Tested in game | ✅ (in the games I have, not every game) | ❌ **Not tested** |
 | Where | [**Latest release**](https://github.com/LorenzoKy/Optiscaler-Venom/releases/latest) | [**Pre-releases**](https://github.com/LorenzoKy/Optiscaler-Venom/releases) named `OptiScaler Venom nightly YYYYMMDD` |
 
