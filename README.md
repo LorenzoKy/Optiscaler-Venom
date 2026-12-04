@@ -32,15 +32,11 @@
 > Unofficial build: I only look after the parts that are mine. **Open an [issue here](https://github.com/LorenzoKy/Optiscaler-Venom/issues)** for any problem with Venom (release or nightly, game, and `OptiScaler.log` attached). Code from upstream OptiScaler or third parties is supported by its authors: see [who to ask](#-who-to-ask). Don't report Venom problems to the OptiScaler team unless they also happen with the official [nightly](https://github.com/optiscaler/OptiScaler/releases/tag/nightly).
 
 > [!IMPORTANT]
-> **A passion project.** Venom is something I build in my free time because I enjoy it, and it's open to everyone. That also means **no guarantees**: fixes and support come when and if I can, and when and if I want to, not on request.
+> **A passion project.** Venom is something I build in my free time because I enjoy it, and it's open to everyone. That also means **no guarantees**: fixes and support come when and if I can, and when and if I want to.
 
 ## 🎬 Overview
 
 The FPS OSD rework of OptiScaler v10 started here and is created by me ([merge commit](https://github.com/optiscaler/OptiScaler/commit/08e13adf)).
-
-Venom OSD Options:
-
-https://github.com/user-attachments/assets/191a3007-0457-4b5d-a357-0ee303b0d583
 
 ## 📦 Installation
 
