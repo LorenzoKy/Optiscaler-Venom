@@ -6,7 +6,7 @@
 
 What OptiScaler Venom changes compared to upstream [OptiScaler](https://github.com/optiscaler/OptiScaler), release by release (upstream's own changes: [Changelog.md](Changelog.md) and the [OptiScaler releases](https://github.com/optiscaler/OptiScaler/releases)). Dates are UTC. Talk about Venom and share OSD codes in the [Opti Venom thread on Discord](https://discord.com/channels/995299945492008990/1563930670018076843).
 
-**Who to ask.** Problems with a Venom build go to the [issues](https://github.com/LorenzoKy/Optiscaler-Venom/issues). [@LorenzoKy](https://github.com/LorenzoKy) only supports **Venom** code; **Upstream** code is the [OptiScaler team](https://github.com/optiscaler/OptiScaler/issues)'s, third-party code (today **dashdogy**) its author's. Each release ends with a table saying whose each change is; the full list is in the [README](https://github.com/LorenzoKy/Optiscaler-Venom/blob/main/README.md#-whats-different).
+**Who to ask.** Problems with a Venom build go to the [issues](https://github.com/LorenzoKy/Optiscaler-Venom/issues). [@LorenzoKy](https://github.com/LorenzoKy) only supports **Venom** code; **Upstream** code is the [OptiScaler team](https://github.com/optiscaler/OptiScaler/issues)'s, and any third-party code its author's. Each release ends with a table saying whose each change is; the full list is in the [README](https://github.com/LorenzoKy/Optiscaler-Venom/blob/main/README.md#-whats-different).
 
 | Release | Date | Built on upstream | |
 | --- | --- | --- | --- |

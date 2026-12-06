@@ -423,7 +423,7 @@ jobs:
           done
           if [ -n "$python" ]; then
             git log --reverse --format="%H%x1f%h%x1f%s" "$prev_patch..venom-patch" \
-              | "$python" ../venom/.github/scripts/format-venom-changes.py "$PATCH_REPO" > ../venom_new.txt
+              | "$python" ../venom/.github/scripts/format-venom-changes.py --keep-unmatched-reverts "$PATCH_REPO" > ../venom_new.txt
           fi
         fi
         {
@@ -452,7 +452,7 @@ jobs:
           usum="0 upstream"
         fi
         if [ "${vnew:-0}" -gt 0 ]; then
-          vsum="+${vnew} Venom (${vcount} patches)"
+          vsum="${vnew} Venom update(s) (${vcount} patches)"
         else
           vsum="${vcount} Venom patches"
         fi
@@ -521,7 +521,7 @@ jobs:
         name="${{ steps.package.outputs.name }}"
         d="$DATE"
         if [ "${VNEW:-0}" -gt 0 ]; then
-          venom_status="${VCOUNT} active patches · +${VNEW} new since previous nightly"
+          venom_status="${VCOUNT} active patches · ${VNEW} update(s) since previous nightly"
         elif [ -n "$PREV_PATCH" ] && [ "$PREV_PATCH" = "$PSHA" ]; then
           venom_status="${VCOUNT} active patches · unchanged since previous nightly"
         else
@@ -565,7 +565,7 @@ jobs:
           echo "### 🐍 Venom layer applied on top"
           echo
           if [ -s venom_new.txt ]; then
-            echo "#### ✨ New in Venom since the previous nightly"
+            echo "#### ✨ Venom patchset changes since the previous nightly"
             echo
             cat venom_new.txt
             echo
@@ -576,7 +576,6 @@ jobs:
           echo "- **Venom OSD presets** — *Venom*, *Venom Style*, *Venom Strip* and *Hybrid* (full layout/style presets following the menu scale)."
           echo "- **D3D12 HDR menu & OSD** — proper HDR output rendering for the menu and overlay on D3D12."
           echo "- **Frame Generation timing** — XeFG GPU timing measured inside its own command lists."
-          echo "- **XeFG on Vulkan** — D3D12 interop support *(by [dashdogy](https://github.com/dashdogy), [PR #1240](https://github.com/optiscaler/OptiScaler/pull/1240))*."
           echo
           echo "<details>"
           echo "<summary>Applied Venom patch commits (${VCOUNT} from <code>${PATCH_BRANCH}</code> @ <code>${PSHA:0:8}</code>)</summary>"

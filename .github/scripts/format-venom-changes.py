@@ -6,7 +6,7 @@ drops reverted commit pairs and legacy removal/drop commits (such as Extra dlls 
 BaBa Neural Sharpen removals), and prints Markdown bullet items.
 
 Usage:
-  git log --reverse --format="%H%x1f%h%x1f%s" "$base..venom-patch" | python3 format-venom-changes.py <patch_repo>
+  git log --reverse --format="%H%x1f%h%x1f%s" "$base..venom-patch" | python3 format-venom-changes.py [--keep-unmatched-reverts] <patch_repo>
 """
 import re
 import sys
@@ -20,8 +20,13 @@ DROP_PATTERNS = (
 
 
 def main() -> int:
-    if len(sys.argv) != 2:
-        print("usage: format-venom-changes.py <patch_repo>", file=sys.stderr)
+    args = sys.argv[1:]
+    keep_unmatched_reverts = False
+    if args and args[0] == "--keep-unmatched-reverts":
+        keep_unmatched_reverts = True
+        args = args[1:]
+    if len(args) != 1:
+        print("usage: format-venom-changes.py [--keep-unmatched-reverts] <patch_repo>", file=sys.stderr)
         return 2
 
     if hasattr(sys.stdin, "reconfigure"):
@@ -29,7 +34,7 @@ def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
 
-    patch_repo = sys.argv[1]
+    patch_repo = args[0]
     entries = []
     for raw in sys.stdin:
         line = raw.rstrip("\r\n")
@@ -46,10 +51,14 @@ def main() -> int:
         m = REVERT_RE.match(subject)
         if m:
             target = m.group(1)
+            matched = False
             for idx in range(len(kept) - 1, -1, -1):
                 if kept[idx][2] == target:
                     kept.pop(idx)
+                    matched = True
                     break
+            if not matched and keep_unmatched_reverts:
+                kept.append((sha, short, subject))
             continue
         kept.append((sha, short, subject))
 
