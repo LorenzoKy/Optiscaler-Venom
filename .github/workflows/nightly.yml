@@ -390,9 +390,11 @@ jobs:
       working-directory: src
       env:
         SHA: ${{ steps.merge.outputs.upstream_sha }}
+        PATCH_SHA: ${{ steps.merge.outputs.patch_sha }}
       run: |
-        prev=$(sed -n '/<!-- nightly-rows -->/,$p' ../venom/CHANGELOG-Opti-Venom.md | grep '^|' | grep -vF -- "-nightly-$DATE)" | head -1 \
-          | grep -oE "github.com/$UPSTREAM/commit/[0-9a-f]{40}" | head -1 | grep -oE '[0-9a-f]{40}$' || true)
+        prev_row=$(sed -n '/<!-- nightly-rows -->/,$p' ../venom/CHANGELOG-Opti-Venom.md | grep '^|' | grep -vF -- "-nightly-$DATE)" | head -1 || true)
+        prev=$(printf '%s\n' "$prev_row" | grep -oE "github.com/$UPSTREAM/commit/[0-9a-f]{40}" | head -1 | grep -oE '[0-9a-f]{40}$' || true)
+        prev_patch=$(printf '%s\n' "$prev_row" | grep -oE "github.com/$PATCH_REPO/commit/[0-9a-f]{40}" | head -1 | grep -oE '[0-9a-f]{40}$' || true)
         since=last
         if [ -n "$prev" ] && git merge-base --is-ancestor "$prev" "$SHA"; then
           commits=$(git rev-list --first-parent "$prev..$SHA")
@@ -413,10 +415,23 @@ jobs:
             echo "- $link $subject ($author)" >> ../upstream.txt
           fi
         done
+        : > ../venom_new.txt
+        if [ -n "$prev_patch" ] && [ "$prev_patch" != "$PATCH_SHA" ] && git merge-base --is-ancestor "$prev_patch" venom-patch 2>/dev/null; then
+          python=
+          for c in python3 python py; do
+            "$c" -c "" >/dev/null 2>&1 && { python=$c; break; }
+          done
+          if [ -n "$python" ]; then
+            git log --reverse --format="%H%x1f%h%x1f%s" "$prev_patch..venom-patch" \
+              | "$python" ../venom/.github/scripts/format-venom-changes.py "$PATCH_REPO" > ../venom_new.txt
+          fi
+        fi
         {
-          echo "since=$since"; echo "prev=$prev"
+          echo "since=$since"; echo "prev=$prev"; echo "prev_patch=$prev_patch"
           echo "count=$(grep -c . ../upstream.txt || true)"
           echo "venom_count=$(grep -c . ../patches.txt || true)"
+          echo "venom_new_count=$(grep -c . ../venom_new.txt || true)"
+          echo "resolved_count=$(grep -c . ../resolved.txt || true)"
         } >> "$GITHUB_OUTPUT"
         cat ../upstream.txt
 
@@ -427,8 +442,21 @@ jobs:
       run: |
         d="$DATE"
         psha="${{ steps.merge.outputs.patch_sha }}"
+        ucount="${{ steps.upstream.outputs.count }}"
+        vcount="${{ steps.upstream.outputs.venom_count }}"
+        vnew="${{ steps.upstream.outputs.venom_new_count }}"
         release="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$OURS"
-        row="| ${d:0:4}-${d:4:2}-${d:6:2} | [**nightly $d**]($release) | [\`${SHA:0:8}\`](https://github.com/$UPSTREAM/commit/$SHA) · [$TAG]($NIGHTLY_URL) | [\`${psha:0:8}\`](https://github.com/$PATCH_REPO/commit/$psha) | ${{ steps.upstream.outputs.count }} OptiScaler · ${{ steps.upstream.outputs.venom_count }} Venom |"
+        if [ "${ucount:-0}" -gt 0 ]; then
+          usum="+${ucount} upstream"
+        else
+          usum="0 upstream"
+        fi
+        if [ "${vnew:-0}" -gt 0 ]; then
+          vsum="+${vnew} Venom (${vcount} patches)"
+        else
+          vsum="${vcount} Venom patches"
+        fi
+        row="| ${d:0:4}-${d:4:2}-${d:6:2} | [**nightly $d**]($release) | [\`${SHA:0:8}\`](https://github.com/$UPSTREAM/commit/$SHA) · [$TAG]($NIGHTLY_URL) | [\`${psha:0:8}\`](https://github.com/$PATCH_REPO/commit/$psha) | $usum · $vsum |"
         cd venom
         grep -vF -- "-nightly-$d)" CHANGELOG-Opti-Venom.md | awk -v r="$row" '{print} /<!-- nightly-rows -->/{print r}' > cl.tmp
         mv cl.tmp CHANGELOG-Opti-Venom.md
@@ -481,24 +509,88 @@ jobs:
       if: steps.merge.outputs.conflict == 'false'
       env:
         SHA: ${{ steps.merge.outputs.upstream_sha }}
+        PSHA: ${{ steps.merge.outputs.patch_sha }}
+        PREV: ${{ steps.upstream.outputs.prev }}
+        PREV_PATCH: ${{ steps.upstream.outputs.prev_patch }}
+        UCOUNT: ${{ steps.upstream.outputs.count }}
+        VCOUNT: ${{ steps.upstream.outputs.venom_count }}
+        VNEW: ${{ steps.upstream.outputs.venom_new_count }}
+        RCOUNT: ${{ steps.upstream.outputs.resolved_count }}
       run: |
         target="${{ steps.changelog.outputs.target }}"
         name="${{ steps.package.outputs.name }}"
         d="$DATE"
+        if [ "${VNEW:-0}" -gt 0 ]; then
+          venom_status="${VCOUNT} active patches · +${VNEW} new since previous nightly"
+        elif [ -n "$PREV_PATCH" ] && [ "$PREV_PATCH" = "$PSHA" ]; then
+          venom_status="${VCOUNT} active patches · unchanged since previous nightly"
+        else
+          venom_status="${VCOUNT} active patches"
+        fi
+        if [ "${RCOUNT:-0}" -gt 0 ]; then
+          apply_status="Clean (${RCOUNT} conflict resolution(s) replayed automatically)"
+        else
+          apply_status="Clean (no conflicts)"
+        fi
         {
-          echo "Automatic build from Opti merge: [$TAG]($NIGHTLY_URL), \`master\` at [\`${SHA:0:8}\`](https://github.com/$UPSTREAM/commit/$SHA)."
+          echo "> [!NOTE]"
+          echo "> **Automated nightly build (untested)** — compiled automatically by GitHub Actions taking the official OptiScaler nightly and reapplying the OptiScaler Venom patchset on top of it."
           echo
-          if [ "${{ steps.upstream.outputs.since }}" = "last" ]; then
-            echo "### 🆕 OptiScaler changes since the last Venom nightly"
+          echo "| Component | Details |"
+          echo "| --- | --- |"
+          echo "| **Upstream base** | [$TAG]($NIGHTLY_URL) · \`master\` @ [\`${SHA:0:8}\`](https://github.com/$UPSTREAM/commit/$SHA) |"
+          echo "| **Venom patchset** | [\`$PATCH_BRANCH\`](https://github.com/$PATCH_REPO/tree/$PATCH_BRANCH) @ [\`${PSHA:0:8}\`](https://github.com/$PATCH_REPO/commit/$PSHA) ($venom_status) |"
+          echo "| **Patch apply** | $apply_status |"
+          echo
+          if [ "${{ steps.upstream.outputs.since }}" = "last" ] && [ -n "$PREV" ]; then
+            echo "### 🆕 Upstream OptiScaler changes"
+            echo
+            if [ -s upstream.txt ]; then
+              echo "Changes since the previous Venom nightly ([\`${PREV:0:8}\`](https://github.com/$UPSTREAM/commit/$PREV) → [\`${SHA:0:8}\`](https://github.com/$UPSTREAM/commit/$SHA) · [compare](https://github.com/$UPSTREAM/compare/${PREV:0:8}...${SHA:0:8})):"
+              echo
+              cat upstream.txt
+            else
+              echo "No new upstream commits since the previous Venom nightly ([\`${SHA:0:8}\`](https://github.com/$UPSTREAM/commit/$SHA))."
+            fi
           else
-            echo "### 🆕 OptiScaler changes of the last day"
+            echo "### 🆕 Upstream OptiScaler changes (last 24h)"
+            echo
+            if [ -s upstream.txt ]; then
+              cat upstream.txt
+            else
+              echo "No upstream commits in the last 24h."
+            fi
           fi
           echo
-          if [ -s upstream.txt ]; then cat upstream.txt; else echo "No upstream changes since the last Venom nightly."; fi
+          echo "### 🐍 Venom layer applied on top"
           echo
-          echo "### 🐍 Venom changes in this build"
+          if [ -s venom_new.txt ]; then
+            echo "#### ✨ New in Venom since the previous nightly"
+            echo
+            cat venom_new.txt
+            echo
+          fi
+          echo "This build automatically reapplies the full **OptiScaler Venom** feature set over upstream:"
+          echo
+          echo "- **OSD metrics & layout** — CPU/GPU temps & hotspots, bottleneck indicator, PC/render latency + latency graph, upscaler name & ratio, Base FPS toggle, session timer, N/A row handling, and GPU usage without PDH."
+          echo "- **Venom OSD presets** — *Venom*, *Venom Style*, *Venom Strip* and *Hybrid* (full layout/style presets following the menu scale)."
+          echo "- **D3D12 HDR menu & OSD** — proper HDR output rendering for the menu and overlay on D3D12."
+          echo "- **Frame Generation timing** — XeFG GPU timing measured inside its own command lists."
+          echo "- **XeFG on Vulkan** — D3D12 interop support *(by [dashdogy](https://github.com/dashdogy), [PR #1240](https://github.com/optiscaler/OptiScaler/pull/1240))*."
+          echo
+          echo "<details>"
+          echo "<summary>Applied Venom patch commits (${VCOUNT} from <code>${PATCH_BRANCH}</code> @ <code>${PSHA:0:8}</code>)</summary>"
           echo
           cat patches.txt
+          if [ -s resolved.txt ]; then
+            echo
+            echo "**Auto-resolved during patch apply (${RCOUNT}):**"
+            sed 's/^/- `/; s/$/`/' resolved.txt
+          fi
+          echo
+          echo "</details>"
+          echo
+          echo "<sub>Full history: [CHANGELOG-Opti-Venom.md](https://github.com/$GITHUB_REPOSITORY/blob/main/CHANGELOG-Opti-Venom.md#nightly-builds) · Report Venom issues [here](https://github.com/$GITHUB_REPOSITORY/issues) (upstream bugs go to [OptiScaler](https://github.com/$UPSTREAM/issues)).</sub>"
           echo
           # What this nightly was built from: the check builds again only when it changes
           echo "<!-- venom-nightly: $KEY -->"

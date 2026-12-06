@@ -344,9 +344,10 @@ Automatic builds of every new official nightly, not tested, are listed under [Ni
 
 ## Nightly builds
 
-Automatic and **not tested**: the official OptiScaler nightly of the day plus the Venom changes (see the [README](README.md#-nightly-builds-always-up-to-date-not-tested)). Newest first; each line is added by the build itself.
+> [!NOTE]
+> **Automated builds (untested)** — compiled automatically by GitHub Actions by taking the latest official [OptiScaler nightly](https://github.com/optiscaler/OptiScaler-nightly/releases) and reapplying the full OptiScaler Venom patchset on top of it. Newest first; each row is added by the build workflow.
 
-Each build's page lists the OptiScaler changes since the previous nightly and the Venom changes in it. Problems with a nightly go to the [issues](https://github.com/LorenzoKy/Optiscaler-Venom/issues) as with any release: I only handle the Venom changes in it, the rest is upstream's (see [Who to ask](https://github.com/LorenzoKy/Optiscaler-Venom/blob/main/README.md#-who-to-ask)). Only the last 14 nightlies stay downloadable.
+Open any nightly below for the upstream commits since the previous Venom nightly, the applied Venom feature layer, and the exact patch commit list. Report Venom-specific issues [here](https://github.com/LorenzoKy/Optiscaler-Venom/issues); upstream bugs belong to the [OptiScaler team](https://github.com/optiscaler/OptiScaler/issues) (see [Who to ask](https://github.com/LorenzoKy/Optiscaler-Venom/blob/main/README.md#-who-to-ask)). Only the last 14 nightlies stay downloadable.
 
 | Date | Build | OptiScaler | Venom | Changes |
 | --- | --- | --- | --- | --- |
