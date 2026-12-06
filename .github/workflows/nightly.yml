@@ -4,7 +4,8 @@
 # commit below; manual releases: tag a fresh commit) and .github/scripts/check-release-order.sh must pass. A nightly
 # is tagged after the latest release (opti-venom-v0.3-nightly-20261102), so it sorts above a release of its day and
 # below the next one: it comes out also on a day a release is already out.
-# Every hour from 11:00 to 23:00 Europe/Rome: takes the latest official OptiScaler nightly, applies the Opti-Venom
+# Every hour from 11:00 Europe/Rome (plus a synced 04:00 UTC wave matching optiscaler/OptiScaler-nightly):
+# takes the latest official OptiScaler nightly, applies the Opti-Venom
 # patches (branch opti-venom of LorenzoKy/OptiScaler) on the same upstream commit,
 # builds it and publishes a pre-release. On a conflict it skips the build and opens an issue.
 # Upstream is followed only through its nightlies: a Venom nightly is always built on the exact master commit the
@@ -25,9 +26,13 @@ name: Nightly
 
 on:
   schedule:
-    # Every hour starting at 11:00 Europe/Rome (09:00-22:00 UTC covers 11:00-23:00 in both CET and CEST;
-    # the Europe/Rome hour guard below skips hours before 11:00 local time)
-    - cron: "0 9-22 * * *"
+    # Ride the same 04:00 UTC wave as optiscaler/OptiScaler-nightly (cron: "0 4 * * *"),
+    # which consistently triggers within minutes of the upstream nightly even during multi-hour GitHub cron lag
+    - cron: "0 4 * * *"
+    # Hourly check at an off-peak minute across all 24h so earlier queued slots still land during
+    # 11:00+ Europe/Rome even under multi-hour GitHub cron lag (slots landing in 01:00-10:59 local time
+    # exit immediately unless triggered by the 04:00 UTC upstream wave)
+    - cron: "17 * * * *"
   workflow_dispatch:
     inputs:
       nightly_tag:
@@ -77,47 +82,90 @@ jobs:
     - name: Find upstream nightly
       id: find
       run: |
-        if [ "${{ github.event_name }}" = "schedule" ]; then
-          rome_hour=$(TZ=Europe/Rome date +%H)
-          if [ "$((10#$rome_hour))" -lt 11 ]; then
-            echo "Before 11:00 Europe/Rome (currently $(TZ=Europe/Rome date +%H:%M)), skipping scheduled check"
+        if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ github.event.schedule }}" != "0 4 * * *" ]; then
+          rome_hour=$((10#$(TZ=Europe/Rome date +%H)))
+          if [ "$rome_hour" -ge 1 ] && [ "$rome_hour" -lt 11 ]; then
+            echo "Outside 11:00-00:59 Europe/Rome (currently $(TZ=Europe/Rome date +%H:%M)), skipping scheduled check"
             echo "build=false" >> "$GITHUB_OUTPUT"; exit 0
           fi
         fi
-        tag="${{ inputs.nightly_tag }}"
-        [ -z "$tag" ] && tag=$(gh release list -R "$NIGHTLY_REPO" -L 1 --json tagName --jq '.[0].tagName')
-        [ -z "$tag" ] && { echo "::error::No upstream nightly found"; exit 1; }
-        date=${tag#nightly-}
-        # A nightly of the same date is replaced by a new build, whatever release it was tagged after
-        done_tag=$(gh release list -R "$GITHUB_REPOSITORY" -L 100 --json tagName \
-          --jq "[.[] | select(.tagName | endswith(\"-nightly-$date\"))][0].tagName // empty")
-        # Tagged after the latest release: on the same UTC day it sorts above it (opti-venom-v0.3-nightly-... >
-        # opti-venom-v0.3) and below the next one (opti-venom-v0.3.1, opti-venom-v0.4-beta1)
-        last=$(gh release list -R "$GITHUB_REPOSITORY" -L 100 --json tagName,isDraft \
-          --jq '[.[] | select(.isDraft | not) | select(.tagName | test("-nightly-[0-9]{8}$") | not)][0].tagName // empty')
-        ours="${last:-opti-venom}-nightly-$date"
-        published=$(gh release view "$tag" -R "$NIGHTLY_REPO" --json publishedAt --jq .publishedAt)
-        # The upstream nightly builds master as it is when its run starts. Its notes skip merge commits, so their
-        # first commit isn't always the one built: take master's last commit before that run started.
-        started=$(gh api "repos/$NIGHTLY_REPO/actions/runs?status=success&per_page=30" \
-          --jq "[.workflow_runs[] | select(.run_started_at <= \"$published\")][0].run_started_at")
-        sha=$(gh api "repos/$UPSTREAM/commits?sha=master&until=${started:-$published}&per_page=1" --jq '.[0].sha')
-        [ -z "$sha" ] && { echo "::error::No upstream commit found before $published"; exit 1; }
-        patch=$(gh api "repos/$PATCH_REPO/commits/$PATCH_BRANCH" --jq .sha)
-        [ -z "$patch" ] && { echo "::error::No $PATCH_REPO@$PATCH_BRANCH found"; exit 1; }
-        # The only rule: the same nightly isn't built twice. Same = the latest Venom nightly was built from this
-        # upstream nightly, this commit and these patches (its notes' marker). Nightlies from before the marker
-        # are the same when their notes link this upstream nightly and this commit.
-        key="$tag $sha $patch"
-        last_nightly=$(gh release list -R "$GITHUB_REPOSITORY" -L 100 --json tagName,createdAt \
-          --jq '[.[] | select(.tagName | test("-nightly-[0-9]{8}$"))] | sort_by(.createdAt) | last | .tagName // empty')
-        same=false
-        if [ -n "$last_nightly" ]; then
-          body=$(gh release view "$last_nightly" -R "$GITHUB_REPOSITORY" --json body --jq .body)
-          if grep -qF "<!-- venom-nightly:" <<< "$body"; then
-            grep -qF "<!-- venom-nightly: $key -->" <<< "$body" && same=true
-          elif grep -qF "/releases/tag/$tag)" <<< "$body" && grep -qF "/commit/$sha)" <<< "$body"; then
-            same=true
+        resolve_nightly() {
+          tag="${{ inputs.nightly_tag }}"
+          [ -z "$tag" ] && tag=$(gh release list -R "$NIGHTLY_REPO" -L 1 --json tagName --jq '.[0].tagName')
+          [ -z "$tag" ] && { echo "::error::No upstream nightly found"; exit 1; }
+          date=${tag#nightly-}
+          # A nightly of the same date is replaced by a new build, whatever release it was tagged after
+          done_tag=$(gh release list -R "$GITHUB_REPOSITORY" -L 100 --json tagName \
+            --jq "[.[] | select(.tagName | endswith(\"-nightly-$date\"))][0].tagName // empty")
+          # Tagged after the latest release: on the same UTC day it sorts above it (opti-venom-v0.3-nightly-... >
+          # opti-venom-v0.3) and below the next one (opti-venom-v0.3.1, opti-venom-v0.4-beta1)
+          last=$(gh release list -R "$GITHUB_REPOSITORY" -L 100 --json tagName,isDraft \
+            --jq '[.[] | select(.isDraft | not) | select(.tagName | test("-nightly-[0-9]{8}$") | not)][0].tagName // empty')
+          ours="${last:-opti-venom}-nightly-$date"
+          published=$(gh release view "$tag" -R "$NIGHTLY_REPO" --json publishedAt --jq .publishedAt)
+          # The upstream nightly builds master as it is when its run starts. Its notes skip merge commits, so their
+          # first commit isn't always the one built: take master's last commit before that run started.
+          started=$(gh api "repos/$NIGHTLY_REPO/actions/runs?status=success&per_page=30" \
+            --jq "[.workflow_runs[] | select(.run_started_at <= \"$published\")][0].run_started_at")
+          sha=$(gh api "repos/$UPSTREAM/commits?sha=master&until=${started:-$published}&per_page=1" --jq '.[0].sha')
+          [ -z "$sha" ] && { echo "::error::No upstream commit found before $published"; exit 1; }
+          patch=$(gh api "repos/$PATCH_REPO/commits/$PATCH_BRANCH" --jq .sha)
+          [ -z "$patch" ] && { echo "::error::No $PATCH_REPO@$PATCH_BRANCH found"; exit 1; }
+          # The only rule: the same nightly isn't built twice. Same = the latest Venom nightly was built from this
+          # upstream nightly, this commit and these patches (its notes' marker). Nightlies from before the marker
+          # are the same when their notes link this upstream nightly and this commit.
+          key="$tag $sha $patch"
+          last_nightly=$(gh release list -R "$GITHUB_REPOSITORY" -L 100 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | test("-nightly-[0-9]{8}$"))] | sort_by(.createdAt) | last | .tagName // empty')
+          same=false
+          if [ -n "$last_nightly" ]; then
+            body=$(gh release view "$last_nightly" -R "$GITHUB_REPOSITORY" --json body --jq .body)
+            if grep -qF "<!-- venom-nightly:" <<< "$body"; then
+              if grep -qF "<!-- venom-nightly: $key -->" <<< "$body"; then same=true; fi
+            elif grep -qF "/releases/tag/$tag)" <<< "$body" && grep -qF "/commit/$sha)" <<< "$body"; then
+              same=true
+            fi
+          fi
+          return 0
+        }
+        resolve_nightly
+        # If no new upstream release is visible yet, wait briefly when upstream's nightly workflow is
+        # currently active (or when the synced 04:00 UTC wave arrives slightly ahead of upstream's run).
+        if [ "${{ inputs.force }}" != "true" ] && [ -z "${{ inputs.nightly_tag }}" ] && [ "$same" = true ]; then
+          waited=false
+          rechecked=false
+          for i in $(seq 1 30); do
+            in_prog=$(gh api "repos/$NIGHTLY_REPO/actions/runs?status=in_progress&per_page=1" --jq '.total_count // 0' 2>/dev/null || echo 0)
+            queued=$(gh api "repos/$NIGHTLY_REPO/actions/runs?status=queued&per_page=1" --jq '.total_count // 0' 2>/dev/null || echo 0)
+            [[ "$in_prog" =~ ^[0-9]+$ ]] || in_prog=0
+            [[ "$queued" =~ ^[0-9]+$ ]] || queued=0
+            if [ "$((in_prog + queued))" -gt 0 ]; then
+              echo "Upstream nightly build is active ($in_prog in_progress, $queued queued), waiting 30s ($i/30)..."
+              waited=true
+              sleep 30
+              continue
+            fi
+            if [ "$waited" = true ]; then
+              echo "Upstream nightly build finished; re-checking releases after 10s..."
+              sleep 10
+              resolve_nightly
+              rechecked=true
+              break
+            fi
+            if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ github.event.schedule }}" = "0 4 * * *" ] && [ "$i" -le 10 ]; then
+              today_utc=$(date -u +%Y%m%d)
+              if [ "$date" != "$today_utc" ]; then
+                echo "04:00 UTC wave arrived before upstream's $today_utc nightly; checking again in 60s ($i/10)..."
+                sleep 60
+                resolve_nightly
+                if [ "$same" = false ]; then break; fi
+                continue
+              fi
+            fi
+            break
+          done
+          if [ "$waited" = true ] && [ "$rechecked" = false ]; then
+            resolve_nightly
           fi
         fi
         if [ "${{ inputs.force }}" != "true" ] && [ "$same" = true ]; then
@@ -159,10 +207,10 @@ jobs:
 
     - name: Look ahead
       run: |
-        if [ "${{ github.event_name }}" = "schedule" ]; then
-          rome_hour=$(TZ=Europe/Rome date +%H)
-          if [ "$((10#$rome_hour))" -lt 11 ]; then
-            echo "Before 11:00 Europe/Rome (currently $(TZ=Europe/Rome date +%H:%M)), skipping look-ahead"
+        if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ github.event.schedule }}" != "0 4 * * *" ]; then
+          rome_hour=$((10#$(TZ=Europe/Rome date +%H)))
+          if [ "$rome_hour" -ge 1 ] && [ "$rome_hour" -lt 11 ]; then
+            echo "Outside 11:00-00:59 Europe/Rome (currently $(TZ=Europe/Rome date +%H:%M)), skipping look-ahead"
             exit 0
           fi
         fi
