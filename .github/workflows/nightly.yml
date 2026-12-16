@@ -375,6 +375,7 @@ jobs:
         } > issue.md
         open=$(gh issue list -R "$GITHUB_REPOSITORY" --label nightly-conflict --state open --json number --jq '.[0].number')
         if [ -n "$open" ]; then
+          gh issue edit "$open" -R "$GITHUB_REPOSITORY" --title "$title"
           gh issue comment "$open" -R "$GITHUB_REPOSITORY" --body-file issue.md
         else
           gh label create nightly-conflict -R "$GITHUB_REPOSITORY" --color B91C1C --description "Automatic nightly skipped" 2>/dev/null || true

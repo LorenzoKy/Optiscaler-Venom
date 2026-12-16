@@ -49,9 +49,18 @@ for _ in $(seq "$(git rev-list --count "$range")"); do
   if [ ${#left[@]} -gt 0 ]; then
     # Not in the cache: written again with the base between the sides, for the automatic rules
     git checkout --conflict=diff3 -- "${left[@]}"
-    [ -n "$python" ] && "$python" "$here/auto-resolve.py" "${left[@]}" >> "$out/pick.log" 2>&1 || break
-    git add -- "${left[@]}"
-    echo "$commit (automatically: ${left[*]})" >> "$out/resolved.txt"
+    solved_files=()
+    all_solved=true
+    for f in "${left[@]}"; do
+      if [ -n "$python" ] && "$python" "$here/auto-resolve.py" --rerere "$cache" "$f" >> "$out/pick.log" 2>&1; then
+        git add -- "$f"
+        solved_files+=("$f")
+      else
+        all_solved=false
+      fi
+    done
+    [ "$all_solved" = true ] || break
+    echo "$commit (automatically: ${solved_files[*]})" >> "$out/resolved.txt"
   else
     echo "$commit" >> "$out/resolved.txt"
   fi
