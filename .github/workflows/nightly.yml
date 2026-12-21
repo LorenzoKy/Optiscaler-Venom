@@ -13,7 +13,9 @@
 # The only rule: no build when the latest Venom nightly is the same one, built from this upstream nightly (tag and
 # commit) and these patches (marker in its notes). Any change, a new upstream nightly, one republished on another
 # commit or new Venom patches, gives a Venom nightly at the next hourly check from 11:00 Europe/Rome.
-# Conflicts where a side only added lines are solved automatically (.github/scripts/auto-resolve.py).
+# Commit + Revert pairs are skipped automatically; conflicts where a side only added lines or a rerere hunk matches
+# are solved deterministically (.github/scripts/auto-resolve.py); remaining conflicts fall back to GitHub Models
+# (.github/scripts/ai-resolve.py, gated by clang-format/MSBuild) before opening an issue.
 # The others: solve them once on the repo with git rerere on and add the resolution to .github/rerere
 # (Tools\dev\export-rerere-cache.ps1), don't rebase opti-venom between releases: the nightlies replay the
 # resolution. Every run also tries the patches on upstream master's tip ("Look ahead"), so a conflict that
@@ -46,6 +48,7 @@ on:
 permissions:
   contents: write
   issues: write
+  models: read
 
 concurrency:
   group: nightly
@@ -206,6 +209,8 @@ jobs:
         path: venom
 
     - name: Look ahead
+      env:
+        VENOM_MODELS_TOKEN: ${{ github.token }}
       run: |
         if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ github.event.schedule }}" != "0 4 * * *" ]; then
           rome_hour=$((10#$(TZ=Europe/Rome date +%H)))
@@ -281,6 +286,7 @@ jobs:
       NIGHTLY_URL: ${{ needs.check.outputs.url }}
       KEY: ${{ needs.check.outputs.key }}
       ATTEMPT: ${{ needs.check.outputs.attempt }}
+      VENOM_MODELS_TOKEN: ${{ github.token }}
 
     steps:
     - uses: actions/checkout@v6
@@ -433,6 +439,7 @@ jobs:
           echo "venom_count=$(grep -c . ../patches.txt || true)"
           echo "venom_new_count=$(grep -c . ../venom_new.txt || true)"
           echo "resolved_count=$(grep -c . ../resolved.txt || true)"
+          echo "fallback_count=$(grep -c . ../fallback_resolved.txt || true)"
         } >> "$GITHUB_OUTPUT"
         cat ../upstream.txt
 
@@ -517,6 +524,7 @@ jobs:
         VCOUNT: ${{ steps.upstream.outputs.venom_count }}
         VNEW: ${{ steps.upstream.outputs.venom_new_count }}
         RCOUNT: ${{ steps.upstream.outputs.resolved_count }}
+        FCOUNT: ${{ steps.upstream.outputs.fallback_count }}
       run: |
         target="${{ steps.changelog.outputs.target }}"
         name="${{ steps.package.outputs.name }}"
@@ -528,7 +536,9 @@ jobs:
         else
           venom_status="${VCOUNT} active patches"
         fi
-        if [ "${RCOUNT:-0}" -gt 0 ]; then
+        if [ "${FCOUNT:-0}" -gt 0 ]; then
+          apply_status="Clean (${RCOUNT} conflict(s) auto-resolved, ${FCOUNT} via GitHub Models fallback — compiled OK)"
+        elif [ "${RCOUNT:-0}" -gt 0 ]; then
           apply_status="Clean (${RCOUNT} conflict resolution(s) replayed automatically)"
         else
           apply_status="Clean (no conflicts)"
